@@ -93,7 +93,7 @@ fn supplemental_cuts_respect_the_same_padding_as_grid_cuts() {
             10,
             [vec![0.9; 100], vec![0.0; 100], vec![0.9; 100]].concat(),
             3000,
-            vec![1200..=1900],
+            std::iter::once(1200..=1900).collect(),
         ),
         (
             10,
@@ -167,28 +167,20 @@ fn padding_input() -> Analysis {
 }
 
 #[test]
-fn extreme_padding_is_clipped_to_the_audio_when_segmenting() {
+fn extreme_padding_is_clipped_to_the_audio() {
     let analysis = padding_input();
     let duration = Duration::from_secs(4);
     for pre in [Duration::ZERO, Duration::MAX] {
         let bounded = SegmentConfig::default().padding(pre.min(duration), duration);
         let extreme = SegmentConfig::default().padding(pre, Duration::MAX);
+
         let spans = analysis.segments(&extreme);
         assert_eq!(spans, analysis.segments(&bounded));
         assert_eq!(analysis.trim(&extreme), analysis.trim(&bounded));
         assert!(spans.iter().all(|s| s.start < s.end));
         assert_eq!(spans.first().unwrap().start, 0);
         assert_eq!(spans.last().unwrap().end, 4000);
-    }
-}
 
-#[test]
-fn extreme_padding_is_clipped_to_the_audio_when_planning() {
-    let analysis = padding_input();
-    let duration = Duration::from_secs(4);
-    for pre in [Duration::ZERO, Duration::MAX] {
-        let bounded = SegmentConfig::default().padding(pre.min(duration), duration);
-        let extreme = SegmentConfig::default().padding(pre, Duration::MAX);
         for gap in [Gap::Keep, Gap::Drop] {
             let config = PlanConfig::new(Duration::ZERO, duration, Duration::MAX)
                 .unwrap()
@@ -199,16 +191,7 @@ fn extreme_padding_is_clipped_to_the_audio_when_planning() {
                 plan(&analysis, &bounded, &config)
             );
         }
-    }
-}
 
-#[test]
-fn extreme_padding_is_clipped_to_the_audio_when_adjusting() {
-    let analysis = padding_input();
-    let duration = Duration::from_secs(4);
-    for pre in [Duration::ZERO, Duration::MAX] {
-        let bounded = SegmentConfig::default().padding(pre.min(duration), duration);
-        let extreme = SegmentConfig::default().padding(pre, Duration::MAX);
         let config = AdjustConfig::new(Duration::from_millis(500));
         assert_eq!(
             adjust(&analysis, &extreme, &[1250, 3250], &config),

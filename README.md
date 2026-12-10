@@ -123,9 +123,10 @@ which uses the original padding. `Cut::previous_end` ends the earlier piece and 
 starts the later one; with `Drop`, the range between them is discarded.
 
 Count mode prunes predecessor ranges using cost lower bounds while preserving the same cut path
-and tie rules. Its parent table still needs about `4 × count × candidates` bytes, plus linear
-working memory; large counts can exhaust memory. With `Drop`, the target is the original span
-between the trimmed ends divided by the count, including internal silence that may be removed.
+and tie rules; the worst-case search is still quadratic in the candidate count per row. Its parent
+table still needs about `4 × count × candidates` bytes, plus linear working memory; large counts
+can exhaust memory. With `Drop`, the target is the original span between the trimmed ends divided
+by the count, including internal silence that may be removed.
 
 The default thresholds and cost weights are starting values that have not been tuned on a recorded
 corpus, so treat them as experimental and check a plan against the audio before relying on it.
@@ -165,23 +166,10 @@ editing such as loop points or take alignment, and speech recognition are outsid
 
 ## Development
 
-Use the toolchain in `rust-toolchain.toml` with rustfmt and Clippy. Dependency checks use
-`cargo-deny`.
-
-```sh
-cargo test --all-features --locked
-cargo test --no-default-features --features libm,serde --locked
-cargo fmt --all -- --check
-cargo clippy --all-targets --all-features --locked -- -D warnings
-RUSTDOCFLAGS='-D warnings' cargo doc --no-deps --all-features --locked
-cargo deny --locked --all-features check licenses bans sources
-```
-
-The fixed planning workloads in `cargo run --release --locked --example count_performance` print
-elapsed time and cut-path checksums. On the same local host, the one-hour/5,000-piece workload took
-130.09 s with 0.1.0 and 8.79 s with 0.2.0, with the same cut path. These are individual
-measurements, not latency guarantees; the worst-case search is still quadratic in the candidate
-count per row.
+Use the toolchain in `rust-toolchain.toml`. Pull requests must pass the
+[CI workflow](https://github.com/emulette/silence-split/blob/main/.github/workflows/ci.yml).
+`cargo run --release --locked --example count_performance` times fixed planning workloads and
+prints their cut-path checksums, for comparing a change on one host.
 
 ## License
 

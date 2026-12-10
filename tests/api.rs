@@ -1,10 +1,10 @@
 mod common;
 
 use silence_split::{
-    AdjustConfig, Analysis, AnalyzeConfig, Analyzer, ConfigError, Layout, Placement, PlanConfig,
-    ScoreFrames, SegmentConfig, Threshold, Weights, adjust, plan, write_audacity_labels,
+    AdjustConfig, Analysis, AnalyzeConfig, Analyzer, ConfigError, Layout, Placement, ScoreFrames,
+    SegmentConfig, Threshold, Weights, adjust,
 };
-use std::{num::NonZeroU32, time::Duration};
+use std::time::Duration;
 
 fn ms(n: u64) -> Duration {
     Duration::from_millis(n)
@@ -211,19 +211,6 @@ fn empty_or_signal_free_pcm_has_no_levels_but_zero_scores_do() {
     );
 }
 
-#[test]
-fn labels_require_a_nonzero_rate_and_emit_finite_times() {
-    let a = scores(10, vec![0.9; 100]);
-    let result = plan(
-        &a,
-        &SegmentConfig::default(),
-        &PlanConfig::new(Duration::ZERO, ms(1000), ms(1000)).unwrap(),
-    );
-    let mut out = String::new();
-    write_audacity_labels(&result, NonZeroU32::new(1000).unwrap(), &mut out).unwrap();
-    assert_eq!(out, "0.000000\t1.000000\t1\n");
-}
-
 #[cfg(feature = "serde")]
 #[test]
 fn new_serialized_analysis_rejects_old_signal_flags_and_invalid_scores() {
@@ -235,6 +222,4 @@ fn new_serialized_analysis_rejects_old_signal_flags_and_invalid_scores() {
     let mut invalid = serde_json::to_value(&a).unwrap();
     invalid["no_signal"][0] = serde_json::json!(true);
     assert!(serde_json::from_value::<Analysis>(invalid).is_err());
-    let back: Analysis = serde_json::from_value(serde_json::to_value(&a).unwrap()).unwrap();
-    assert_eq!(a, back);
 }

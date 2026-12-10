@@ -116,13 +116,21 @@ fn late_positions_do_not_drift() {
 }
 
 #[test]
-fn three_hours_of_scores_map_exactly_to_the_original_rate() {
-    // 16 kHz scores with a 512-sample hop over 3 hours of 44.1 kHz audio.
+fn scores_map_to_the_original_rate_exactly() {
+    // 16 kHz scores with a 512-sample hop over 3 hours of 44.1 kHz audio: 1411.2 samples per
+    // frame. The last 400 frames alternate 50 frames of sound and 50 of silence.
     let frames: usize = 3 * 3600 * 16_000 / 512;
     let len = (frames as u64 * 512 * 44_100).div_ceil(16_000);
-    let mut scores = vec![0.9; frames];
-    let pause = frames - 1000;
-    scores[pause..pause + 100].fill(0.0);
+    let tail = frames - 400;
+    let scores: Vec<f32> = (0..frames)
+        .map(|i| {
+            if i >= tail && ((i - tail) / 50) % 2 == 1 {
+                0.05
+            } else {
+                0.9
+            }
+        })
+        .collect();
     let analysis = Analysis::from_scores(
         layout(44_100, 1),
         len,
@@ -135,14 +143,31 @@ fn three_hours_of_scores_map_exactly_to_the_original_rate() {
     .unwrap();
     let spans =
         analysis.segments(&SegmentConfig::default().padding(Duration::ZERO, Duration::ZERO));
-    let at = |i: u64| i * 512 * 44_100 / 16_000;
-    let silence: Vec<(u64, u64)> = spans
-        .iter()
-        .filter(|s| s.kind == Kind::Silence)
-        .map(|s| (s.start, s.end))
-        .collect();
-    assert_eq!(silence, [(at(pause as u64), at(pause as u64 + 100))]);
+    let expected = |i: u64| i * 512 * 44_100 / 16_000;
+    let starts: Vec<u64> = spans.iter().map(|s| s.start).collect();
+    let tail = tail as u64;
+    let mut boundaries = vec![0];
+    boundaries.extend((1..8).map(|k| expected(tail + k * 50)));
+    assert_eq!(starts, boundaries);
+    let kinds = spans.iter().map(|s| s.kind);
+    assert!(kinds.eq([Kind::Sound, Kind::Silence].into_iter().cycle().take(8)));
     assert_eq!(spans.last().map(|s| s.end), Some(len));
+
+    let config = PlanConfig::new(
+        Duration::from_secs(1),
+        Duration::from_secs(3),
+        Duration::from_secs(4),
+    )
+    .unwrap();
+    let plan = plan(&analysis, &SegmentConfig::default(), &config);
+    for cut in &plan.cuts {
+        let frame = (cut.previous_end * 16_000).div_ceil(512 * 44_100);
+        assert_eq!(
+            cut.previous_end,
+            expected(frame),
+            "cut on a detector frame boundary"
+        );
+    }
 }
 
 #[test]
@@ -221,48 +246,6 @@ fn invalid_layouts_and_frames_are_rejected() {
         Analyzer::new(layout(8_000, 1), &tiny).err(),
         Some(ConfigError::HopTooShort)
     );
-}
-
-#[test]
-fn scores_map_to_the_original_rate_exactly() {
-    // A 16 kHz detector with a 512-sample hop over 44.1 kHz audio: 1411.2 samples per frame.
-    let frames = 400;
-    let len = (frames as u64 * 512 * 44_100).div_ceil(16_000);
-    let scores: Vec<f32> = (0..frames)
-        .map(|i| if (i / 50) % 2 == 0 { 0.9 } else { 0.05 })
-        .collect();
-    let analysis = Analysis::from_scores(
-        layout(44_100, 1),
-        len,
-        ScoreFrames {
-            sample_rate: 16_000,
-            hop: 512,
-        },
-        scores,
-    )
-    .unwrap();
-    let spans =
-        analysis.segments(&SegmentConfig::default().padding(Duration::ZERO, Duration::ZERO));
-    let expected = |i: u64| i * 512 * 44_100 / 16_000;
-    let starts: Vec<u64> = spans.iter().map(|s| s.start).collect();
-    assert_eq!(starts, (0..8).map(|k| expected(k * 50)).collect::<Vec<_>>());
-    assert_eq!(spans.last().map(|s| s.end), Some(len));
-
-    let config = PlanConfig::new(
-        Duration::from_secs(1),
-        Duration::from_secs(3),
-        Duration::from_secs(4),
-    )
-    .unwrap();
-    let plan = plan(&analysis, &SegmentConfig::default(), &config);
-    for cut in &plan.cuts {
-        let frame = (cut.previous_end * 16_000).div_ceil(512 * 44_100);
-        assert_eq!(
-            cut.previous_end,
-            expected(frame),
-            "cut on a detector frame boundary"
-        );
-    }
 }
 
 #[test]
